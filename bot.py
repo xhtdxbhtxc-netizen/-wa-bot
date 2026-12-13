@@ -11,10 +11,9 @@ import base64
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-# بيانات اعتماد Sandbox الخاصة بـ EngageLab
-ENGAGELAB_DEV_KEY = "sandbox_demo" 
-ENGAGELAB_DEV_SECRET = "sandbox_secret"
-# نقطة نهاية API
+# بيانات الاعتماد الصحيحة لـ EngageLab Sandbox
+ENGAGELAB_DEV_KEY = "engagelab_sandbox_demo" 
+ENGAGELAB_DEV_SECRET = "engagelab_sandbox_secret"
 ENGAGELAB_API_URL = "https://otp.api.engagelab.cc/v1/messages"
 
 app_web = Flask('')
@@ -29,10 +28,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def buy_whatsapp(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("⏳ جاري إرسال طلب وهمي إلى EngageLab Sandbox...")
     try:
-        # الرقم السحري الذي يعيد الكود 123456
         magic_number = "+10000000005" 
         
-        # تجهيز الطلب
         auth_str = f"{ENGAGELAB_DEV_KEY}:{ENGAGELAB_DEV_SECRET}"
         auth_b64 = base64.b64encode(auth_str.encode()).decode()
         
@@ -43,19 +40,16 @@ async def buy_whatsapp(update: Update, context: ContextTypes.DEFAULT_TYPE):
         payload = {
             "to": magic_number,
             "template": {
-                "id": "sandbox-otp-tpl", # قالب جاهز في Sandbox
+                "id": "sandbox-otp-tpl", 
                 "language": "en",
                 "params": {}
             }
         }
         
-        # إرسال الطلب إلى EngageLab
         res = requests.post(ENGAGELAB_API_URL, json=payload, headers=headers)
         
         if res.status_code == 200:
             data = res.json()
-            message_id = data.get("message_id")
-            
             await update.message.reply_text(
                 f"✅ تم إرسال الطلب بنجاح (وهمي)!\n"
                 f"📞 الرقم الوهمي: `{magic_number}`\n"
