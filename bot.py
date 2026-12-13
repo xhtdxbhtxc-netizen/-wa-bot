@@ -1,82 +1,80 @@
 import os
 import logging
+import asyncio
+import requests
 from flask import Flask
 from threading import Thread
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
-from getsms import GetSMSClient, GetSMSError
-from dotenv import load_dotenv
+import base64
 
-load_dotenv()
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-SMS_API_KEY = os.getenv("SMS_API_KEY")
+# بيانات اعتماد Sandbox الخاصة بـ EngageLab
+ENGAGELAB_DEV_KEY = "sandbox_demo" 
+ENGAGELAB_DEV_SECRET = "sandbox_secret"
+# نقطة نهاية API
+ENGAGELAB_API_URL = "https://otp.api.engagelab.cc/v1/messages"
 
-# --- خدعة إبقاء البوت مستيقظاً (Web Server) ---
 app_web = Flask('')
-
 @app_web.route('/')
-def home():
-    return "Bot is alive!"
-
-def run_web():
-    app_web.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
-
-def keep_alive():
-    t = Thread(target=run_web)
-    t.start()
-# -----------------------------------------------
+def home(): return "Bot is alive!"
+def run_web(): app_web.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
+def keep_alive(): Thread(target=run_web).start()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "👋 أهلاً بك في بوت تفعيل الواتساب!\n"
-        "لطلب رقم جديد، أرسل الأمر:\n"
-        "/whatsapp"
-    )
+    await update.message.reply_text("👋 أهلاً بك! أرسل /whatsapp لبدء اختبار التفعيل عبر EngageLab Sandbox.")
 
 async def buy_whatsapp(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("⏳ جاري طلب رقم واتساب، يرجى الانتظار...")
+    await update.message.reply_text("⏳ جاري إرسال طلب وهمي إلى EngageLab Sandbox...")
     try:
-        sms_client = GetSMSClient(api_key=SMS_API_KEY) 
-        requests_list = sms_client.request_number("WhatsApp")
-        if not requests_list:
-            await update.message.reply_text("❌ لا توجد أرقام متاحة حالياً. حاول لاحقاً.")
-            return
-
-        req = requests_list[0]
-        number = req['mdn']
-        request_id = req['id']
-
-        await update.message.reply_text(
-            f"📞 رقمك هو: `{number}`\n\n"
-            f"الرجاء فتح واتساب وإدخال هذا الرقم لطلب كود التفعيل.\n"
-            f"سأنتظر وصول الكود لمدة 15 دقيقة...",
-            parse_mode='Markdown'
-        )
-
-        sms = sms_client.wait_for_sms(request_id, timeout=900)
-        if sms:
+        # الرقم السحري الذي يعيد الكود 123456
+        magic_number = "+10000000005" 
+        
+        # تجهيز الطلب
+        auth_str = f"{ENGAGELAB_DEV_KEY}:{ENGAGELAB_DEV_SECRET}"
+        auth_b64 = base64.b64encode(auth_str.encode()).decode()
+        
+        headers = {
+            "Authorization": f"Basic {auth_b64}",
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "to": magic_number,
+            "template": {
+                "id": "sandbox-otp-tpl", # قالب جاهز في Sandbox
+                "language": "en",
+                "params": {}
+            }
+        }
+        
+        # إرسال الطلب إلى EngageLab
+        res = requests.post(ENGAGELAB_API_URL, json=payload, headers=headers)
+        
+        if res.status_code == 200:
+            data = res.json()
+            message_id = data.get("message_id")
+            
             await update.message.reply_text(
-                f"✅ تم استلام الكود!\n\n"
-                f"🔑 كود التفعيل: `{sms['pin']}`",
+                f"✅ تم إرسال الطلب بنجاح (وهمي)!\n"
+                f"📞 الرقم الوهمي: `{magic_number}`\n"
+                f"🔑 كود التحقق الوهمي هو: `123456`\n\n"
+                f"*(هذا اختبار لواجهة البرمجة، لم يتم إرسال رسالة حقيقية)*",
                 parse_mode='Markdown'
             )
         else:
-            await update.message.reply_text("⌛ انتهت المهلة ولم يصل الكود.")
-            try:
-                sms_client.reject(request_id)
-            except Exception:
-                pass
+            await update.message.reply_text(f"❌ فشل الاتصال بـ EngageLab. كود الخطأ: {res.status_code}\n{res.text}")
+            
     except Exception as e:
-        logging.error(f"Unexpected error: {e}")
+        logging.error(f"Error: {e}")
         await update.message.reply_text(f"❌ حدث خطأ: {e}")
 
 if __name__ == '__main__':
     if not TELEGRAM_TOKEN:
-        print("خطأ: يرجى وضع توكن تيليجرام في متغيرات البيئة أولاً")
+        print("خطأ: تأكد من وجود TELEGRAM_BOT_TOKEN")
     else:
-        keep_alive() 
+        keep_alive()
         app = ApplicationBuilder().token(TELEGRAM_TOKEN).build()
         app.add_handler(CommandHandler("start", start))
         app.add_handler(CommandHandler("whatsapp", buy_whatsapp))
